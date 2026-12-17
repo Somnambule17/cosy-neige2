@@ -20,6 +20,7 @@ jobs:
           cp -r public/assets workflow-assets
           yq '.jobs.build.steps[] | select(.name == "Generate project") | .run' public/downloads/build.yml > gen.sh
           bash -e gen.sh
+          sed -i 's/fun setVisible(v: Boolean)/fun updateVisible(v: Boolean)/; s/soundPlayer\.setVisible(/soundPlayer.updateVisible(/g' cozy/app/src/main/java/app/cozy/snow/SnowWallpaperService.kt
       - name: Build
         working-directory: cozy
         run: gradle assembleDebug --no-daemon
