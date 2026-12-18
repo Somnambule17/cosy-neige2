@@ -296,8 +296,8 @@ private class CozySoundPlayer {
     private val exec = Executors.newSingleThreadExecutor()
     private val activeTracks = ArrayList<Pair<AudioTrack, Long>>()
     @Volatile var enabled = true
-    @Volatile var visible = false
-    @Volatile var released = false
+    @Volatile private var visible = false
+    @Volatile private var released = false
 
     fun setVisible(v: Boolean) {
         visible = v
