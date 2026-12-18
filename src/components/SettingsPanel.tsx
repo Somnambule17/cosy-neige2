@@ -453,18 +453,29 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           </button>
         </div>
 
-        {/* Export GitHub Actions build.yml & workflow-assets */}
+        {/* Export GitHub Actions build.yml & projet Android */}
         <Card
           title="📦 Export GitHub Actions"
           open={!!openSections.export}
           onToggle={() => toggleSection('export')}
         >
           <Note>
-            Télécharge ton fichier <strong className="text-[#FFD166]">build.yml</strong> mis à jour
-            avec toutes les nouvelles fonctionnalités Android et ton dossier{' '}
-            <strong className="text-[#FFD166]">workflow-assets</strong>.
+            Télécharge la structure Android simplifiée : un seul workflow{' '}
+            <strong className="text-[#FFD166]">.github/workflows/build.yml</strong>, les sources
+            Kotlin dans <strong className="text-[#FFD166]">android/</strong> et les images dans{' '}
+            <strong className="text-[#FFD166]">public/assets/</strong>.
           </Note>
           <div className="mt-2.5 flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                downloadExportFile('/downloads/cozy-neige-latest.zip', 'cozy-neige-latest.zip')
+              }
+              className="flex w-full items-center justify-center gap-2 rounded-[26px] bg-[#1565C0] px-4 py-3 text-[14px] font-bold text-white shadow transition active:scale-[0.98]"
+            >
+              <Download className="h-4 w-4" />
+              <span>Télécharger toute la dernière version (.zip)</span>
+            </button>
             <button
               type="button"
               onClick={() =>
@@ -473,7 +484,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               className="flex w-full items-center justify-center gap-2 rounded-[26px] bg-[#2E7D32] px-4 py-3 text-[14px] font-bold text-white shadow transition active:scale-[0.98]"
             >
               <Download className="h-4 w-4" />
-              <span>Télécharger le pack complet (.zip)</span>
+              <span>Télécharger le pack Android GitHub (.zip)</span>
             </button>
             <button
               type="button"
@@ -485,7 +496,8 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
             </button>
           </div>
           <Note>
-            Le pack .zip contient .github/workflows/build.yml et les 18 images de workflow-assets.
+            Le pack Android GitHub contient .github/workflows/build.yml, android/*.kt et
+            public/assets/*.png prêts pour compiler l&apos;APK sur GitHub Actions.
           </Note>
         </Card>
 
