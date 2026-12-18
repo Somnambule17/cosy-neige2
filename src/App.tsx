@@ -29,6 +29,9 @@ function loadInitialSettings(): CozySettings {
     merged.elf_style = Math.max(0, Math.min(9, Math.floor(Number(merged.elf_style) || 0)));
     merged.elf_mode = Math.max(0, Math.min(3, Math.floor(Number(merged.elf_mode ?? DEFAULT_SETTINGS.elf_mode) || 0)));
     merged.bell_sound = Math.max(0, Math.min(7, Math.floor(Number(merged.bell_sound) || 0)));
+    merged.vib_bell_on = Boolean(merged.vib_bell_on ?? DEFAULT_SETTINGS.vib_bell_on);
+    merged.vib_firework_on = Boolean(merged.vib_firework_on ?? DEFAULT_SETTINGS.vib_firework_on);
+    merged.vib_duration = Math.max(0, Math.min(100, Math.floor(Number(merged.vib_duration ?? DEFAULT_SETTINGS.vib_duration) || 0)));
     if (!Array.isArray(merged.stars_colors) || merged.stars_colors.length === 0) {
       merged.stars_colors = [...DEFAULT_SETTINGS.stars_colors];
     }
@@ -252,6 +255,7 @@ export default function App() {
           onUpdate={updateSetting}
           onTrigger={fireTrigger}
           onTestBellSound={() => engineRef.current?.previewBellSound(settings.bell_sound)}
+          onTestVibration={() => engineRef.current?.previewVibration()}
           isSnowmanStanding={() => engineRef.current?.isSnowmanStanding() ?? false}
           onClose={() => setSettingsOpen(false)}
           toast={toast}

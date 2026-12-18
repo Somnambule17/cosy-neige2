@@ -23,6 +23,7 @@ interface SettingsPanelProps {
   onUpdate: <K extends keyof CozySettings>(key: K, value: CozySettings[K]) => void;
   onTrigger: (key: keyof CozyTriggers) => void;
   onTestBellSound: () => void;
+  onTestVibration: () => void;
   isSnowmanStanding: () => boolean;
   onClose: () => void;
   toast: string | null;
@@ -287,6 +288,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
   onUpdate,
   onTrigger,
   onTestBellSound,
+  onTestVibration,
   isSnowmanStanding,
   onClose,
   toast,
@@ -298,6 +300,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
     'decor',
     'snow',
     'sounds',
+    'vibrations',
     'stars',
     'stalactites',
     'icons',
@@ -664,6 +667,53 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           <Note>
             Inclut le tintement choisi au toucher de la cloche, un doux souffle de vent et grelots
             lors du passage du traîneau, et le crépitement des feux d&apos;artifice sur les cadeaux.
+          </Note>
+        </Card>
+
+        {/* Vibrations cloche & feux d'artifice */}
+        <Card
+          title="📳 Vibrations (cloche & feux)"
+          open={!!openSections.vibrations}
+          onToggle={() => toggleSection('vibrations')}
+          status={
+            settings.vib_bell_on && settings.vib_firework_on
+              ? 'Activées'
+              : settings.vib_bell_on
+                ? 'Cloche seule'
+                : settings.vib_firework_on
+                  ? 'Feux seuls'
+                  : 'Désactivées'
+          }
+          statusActive={settings.vib_bell_on || settings.vib_firework_on}
+        >
+          <ToggleRow
+            label="Vibration de la cloche"
+            checked={settings.vib_bell_on}
+            onChange={(v) => onUpdate('vib_bell_on', v)}
+          />
+          <ToggleRow
+            label="Vibration des feux d'artifice"
+            checked={settings.vib_firework_on}
+            onChange={(v) => onUpdate('vib_firework_on', v)}
+          />
+          <SliderRow
+            label="Longueur de la vibration"
+            value={settings.vib_duration}
+            max={100}
+            format={(v) => `${30 + v * 2} %`}
+            onChange={(v) => onUpdate('vib_duration', v)}
+          />
+          <ActionButton
+            label="📳 Tester la vibration"
+            color="#1B5E20"
+            onClick={() => {
+              onTestVibration();
+              showToast('Vibration testée !');
+            }}
+          />
+          <Note>
+            Active ou coupe séparément les vibrations au toucher de la cloche et à l&apos;explosion
+            des feux d&apos;artifice sur les cadeaux, et règle leur longueur (de courte à longue).
           </Note>
         </Card>
 

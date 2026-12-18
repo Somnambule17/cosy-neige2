@@ -93,9 +93,12 @@ export interface CozySettings {
   size_snowman: number;
   shake: number;
 
-  // Sons de Noël
+  // Sons de Noël & Vibrations
   sounds_on: boolean;
   bell_sound: number;
+  vib_bell_on: boolean;
+  vib_firework_on: boolean;
+  vib_duration: number;
 
   // Inclinaison
   tilt_snow: boolean;
@@ -287,6 +290,9 @@ export const DEFAULT_SETTINGS: CozySettings = {
 
   sounds_on: true,
   bell_sound: 0,
+  vib_bell_on: true,
+  vib_firework_on: true,
+  vib_duration: 35,
 
   tilt_snow: true,
   tilt_man: true,

@@ -577,9 +577,12 @@ export class SnowEngine {
   private snowmanJumpVy = 0;
   private lastSnowmanTapMs = 0;
 
-  // Christmas audio
+  // Christmas audio & vibrations
   private audio = new CozyAudio();
   private bellSound = 0;
+  private vibBellOn = true;
+  private vibFireworkOn = true;
+  private vibDurationPct = 35;
 
   // Snowplow
   private plowColorIdx = 0;
@@ -974,6 +977,9 @@ export class SnowEngine {
     this.snowmanSize = (50 + sp.size_snowman) / 100;
     this.bellSound = Math.max(0, Math.min(7, Math.floor(sp.bell_sound ?? 0)));
     this.audio.setEnabled(sp.sounds_on ?? true);
+    this.vibBellOn = Boolean(sp.vib_bell_on ?? true);
+    this.vibFireworkOn = Boolean(sp.vib_firework_on ?? true);
+    this.vibDurationPct = Math.max(0, Math.min(100, Math.floor(sp.vib_duration ?? 35)));
     this.yetiScale = sp.yeti_pct / 100;
     this.yetiSpeed = 120 + (440 * sp.yeti_speed) / 100;
     this.sceneIdx = Math.max(0, Math.min(7, sp.scene));
@@ -1137,6 +1143,10 @@ export class SnowEngine {
 
   public previewBellSound(soundIdx: number) {
     this.audio.playBell(soundIdx, true);
+  }
+
+  public previewVibration() {
+    this.vibratePattern([160, 50, 90]);
   }
 
   public setDeviceTilt(rawTilt: number) {
@@ -1864,7 +1874,15 @@ export class SnowEngine {
   private vibratePattern(pattern: number | number[]) {
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-        navigator.vibrate(pattern);
+        const scale = (30 + this.vibDurationPct * 2) / 100;
+        const scaled = Array.isArray(pattern)
+          ? pattern.map((ms, idx) =>
+              idx % 2 === 0
+                ? Math.max(12, Math.round(ms * scale))
+                : Math.max(15, Math.round(ms * (0.65 + 0.35 * scale)))
+            )
+          : Math.max(12, Math.round(pattern * scale));
+        navigator.vibrate(scaled);
       }
     } catch {
       // ignore unsupported vibration API
@@ -1872,10 +1890,12 @@ export class SnowEngine {
   }
 
   private vibrateBell() {
+    if (!this.vibBellOn) return;
     this.vibratePattern([140, 55, 95, 55, 65]);
   }
 
   private vibrateFirework(style: FireworkStyle) {
+    if (!this.vibFireworkOn) return;
     if (style === 'crackle' || style === 'chrysanthemum') {
       this.vibratePattern([190, 45, 90, 40, 65, 35, 45]);
     } else {
@@ -4165,13 +4185,28 @@ export class SnowEngine {
           this.yetiClimbPhase += cadence * dt;
           const handPullFactor = 0.58 + 0.68 * Math.abs(Math.sin(this.yetiClimbPhase));
           this.yetiRopeY += climbSpeed * handPullFactor * dt;
+          this.yetiBreathTimer -= dt;
+          if (this.yetiBreathTimer <= 0) {
+            this.yetiBreathTimer = 0.42 + Math.random() * 0.22;
+            const swayX = this.yetiRopeX + Math.sin(this.yetiSwingAngle) * this.yetiRopeY * 0.35;
+            this.puffs.push({
+              x: swayX + 6 * this.d * this.yetiScale,
+              y: Math.max(8 * this.d, this.yetiRopeY - 56 * this.d * this.yetiScale),
+              vx: (12 + Math.random() * 20) * this.d,
+              vy: -(10 + Math.random() * 14) * this.d,
+              maxLife: 0.45 + Math.random() * 0.25,
+              r: (2.0 + Math.random() * 2.0) * this.d * Math.max(0.7, this.yetiScale),
+              big: true,
+              life: 0,
+            });
+          }
           if (this.yetiRopeY >= targetGY) {
             this.yetiRopeY = targetGY;
             this.yetiX = this.yetiRopeX + Math.sin(this.yetiSwingAngle) * targetGY * 0.35;
             this.yetiState = 8; // Heavy snow landing crouch
             this.yetiTimer = 0;
             this.yetiCrouch = 1;
-            emitYetiFootPowder(9, this.yetiX);
+            emitYetiFootPowder(13, this.yetiX);
             emitYetiBreath();
           }
         }
@@ -4255,7 +4290,12 @@ export class SnowEngine {
         this.yetiStepDist += Math.abs(step);
         if (this.yetiStepDist >= 26 * this.d * Math.max(0.7, this.yetiScale)) {
           this.yetiStepDist = 0;
-          emitYetiFootPowder(3, this.yetiX);
+          emitYetiFootPowder(4, this.yetiX);
+        }
+        this.yetiBreathTimer -= dt;
+        if (this.yetiBreathTimer <= 0) {
+          this.yetiBreathTimer = 0.34 + Math.random() * 0.18;
+          emitYetiBreath();
         }
         if (Math.abs(ropeGrabX - this.yetiX) < 24 * this.d) {
           this.yetiX = this.yetiRopeX;

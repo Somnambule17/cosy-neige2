@@ -46,6 +46,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -1010,6 +1011,9 @@ class SnowWallpaperService : WallpaperService() {
         private val soundPlayer = CozySoundPlayer()
         private var soundsOn = true
         private var bellSound = 0
+        private var vibBellOn = true
+        private var vibFireworkOn = true
+        private var vibDurationPct = 35
 
         // Chasse-neige
         private var plowScale = 1f
@@ -1526,6 +1530,9 @@ class SnowWallpaperService : WallpaperService() {
             soundsOn = sp.getBoolean("sounds_on", true)
             bellSound = sp.getInt("bell_sound", 0).coerceIn(0, 7)
             soundPlayer.enabled = soundsOn
+            vibBellOn = sp.getBoolean("vib_bell_on", true)
+            vibFireworkOn = sp.getBoolean("vib_firework_on", true)
+            vibDurationPct = sp.getInt("vib_duration", 35).coerceIn(0, 100)
             val base = ((w.toFloat() * h) / (3500f * d * d)).toInt().coerceIn(60, 220)
             val target = (base * densityF).toInt().coerceIn(15, 400)
             while (flakes.size < target) {
@@ -1914,16 +1921,27 @@ class SnowWallpaperService : WallpaperService() {
                 @Suppress("DEPRECATION")
                 val vib = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
                 if (!vib.hasVibrator()) return
-                vib.vibrate(VibrationEffect.createWaveform(timings, -1))
+                val scale = (30f + vibDurationPct.coerceIn(0, 100) * 2f) / 100f
+                val pauseScale = 0.65f + 0.35f * scale
+                val scaled = LongArray(timings.size) { idx ->
+                    when {
+                        idx == 0 -> timings[0]
+                        idx % 2 == 1 -> max(12L, (timings[idx] * scale).roundToLong())
+                        else -> max(15L, (timings[idx] * pauseScale).roundToLong())
+                    }
+                }
+                vib.vibrate(VibrationEffect.createWaveform(scaled, -1))
             } catch (_: Throwable) {
             }
         }
 
         private fun vibrateBell() {
+            if (!vibBellOn) return
             vibratePattern(longArrayOf(0L, 140L, 55L, 95L, 55L, 65L))
         }
 
         private fun vibrateFirework(style: Int) {
+            if (!vibFireworkOn) return
             if (style == 2 || style == 0) {
                 vibratePattern(longArrayOf(0L, 190L, 45L, 90L, 40L, 65L, 35L, 45L))
             } else {
@@ -3500,9 +3518,9 @@ class SnowWallpaperService : WallpaperService() {
                     }
                 }
 
-                fun emitYetiBreath() {
-                    val mouthX = yetiX + yetiDir * 14f * d * yetiScale
-                    val mouthY = h - pileAt(yetiX) - 4f * d - 56f * d * yetiScale * (1f - yetiCrouch * 0.14f)
+                fun emitYetiBreath(customX: Float? = null, customY: Float? = null) {
+                    val mouthX = customX ?: (yetiX + yetiDir * 14f * d * yetiScale)
+                    val mouthY = customY ?: (h - pileAt(yetiX) - 4f * d - 56f * d * yetiScale * (1f - yetiCrouch * 0.14f))
                     for (k in 0 until 4) {
                         if (puffs.size >= 340) break
                         puffs.add(
@@ -3547,13 +3565,19 @@ class SnowWallpaperService : WallpaperService() {
                             yetiClimbPhase += cadence * dt
                             val handPullFactor = 0.58f + 0.68f * abs(sin(yetiClimbPhase))
                             yetiRopeY += climbSpeed * handPullFactor * dt
+                            yetiBreathTimer -= dt
+                            if (yetiBreathTimer <= 0f) {
+                                yetiBreathTimer = 0.40f + Random.nextFloat() * 0.22f
+                                val ropeMouthPt = getRopePointAt(max(0f, yetiRopeY - 58f * yetiScale * d), max(1f, yetiRopeLen), false)
+                                emitYetiBreath(ropeMouthPt.first, yetiRopeY - 57f * yetiScale * d)
+                            }
                             if (yetiRopeY >= targetGY) {
                                 yetiRopeY = targetGY
                                 yetiX = yetiRopeX + sin(yetiSwingAngle) * targetGY * 0.35f
                                 yetiState = 8
                                 yetiTimer = 0f
                                 yetiCrouch = 1f
-                                emitYetiFootPowder(9, yetiX)
+                                emitYetiFootPowder(13, yetiX)
                                 emitYetiBreath()
                             }
                         }
@@ -3637,6 +3661,11 @@ class SnowWallpaperService : WallpaperService() {
                         if (yetiStepDist >= 26f * d * max(0.7f, yetiScale)) {
                             yetiStepDist = 0f
                             emitYetiFootPowder(3, yetiX)
+                        }
+                        yetiBreathTimer -= dt
+                        if (yetiBreathTimer <= 0f) {
+                            yetiBreathTimer = 0.34f + Random.nextFloat() * 0.18f
+                            emitYetiBreath()
                         }
                         if (abs(ropeGrabX - yetiX) < 24f * d) {
                             yetiX = yetiRopeX
@@ -7466,31 +7495,56 @@ class SnowWallpaperService : WallpaperService() {
             }
         }
 
-        private fun drawYetiArm(c: Canvas, sx: Float, sy: Float, angDeg: Float, color: Int, shade: Int) {
+        private fun drawYetiArm(c: Canvas, sx: Float, sy: Float, angDeg: Float, color: Int, shade: Int, light: Int = lerpColor(color, Color.WHITE, 0.35f), faceCol: Int = lerpColor(color, Color.WHITE, 0.15f)) {
             val a = angDeg * 0.0174533f
-            val elbowX = sx + sin(a) * 13.5f
-            val elbowY = sy + cos(a) * 13.5f
-            val foreA = a + 0.36f
-            val ex = elbowX + sin(foreA) * 12.5f
-            val ey = elbowY + cos(foreA) * 12.5f
+            val elbowX = sx + sin(a) * 14f
+            val elbowY = sy + cos(a) * 14f
+            val foreA = a + 0.38f
+            val ex = elbowX + sin(foreA) * 13f
+            val ey = elbowY + cos(foreA) * 13f
+            val deepShade = lerpColor(shade, pc("#0F172A"), 0.25f)
+
             paint.style = Paint.Style.STROKE
             paint.strokeCap = Paint.Cap.ROUND
             paint.strokeJoin = Paint.Join.ROUND
-            paint.strokeWidth = 11.5f
-            paint.color = shade
+            paint.strokeWidth = 12.6f
+            paint.color = deepShade
             path.reset()
             path.moveTo(sx, sy); path.lineTo(elbowX, elbowY); path.lineTo(ex, ey)
             c.drawPath(path, paint)
-            paint.strokeWidth = 9f
+
+            paint.strokeWidth = 9.8f
             paint.color = color
             c.drawPath(path, paint)
+
+            paint.strokeWidth = 4.2f
+            paint.color = light
+            path.reset()
+            path.moveTo(sx + 1f, sy - 1.5f); path.lineTo(elbowX + 1.2f, elbowY - 1.2f); path.lineTo(ex + 0.8f, ey - 1f)
+            c.drawPath(path, paint)
+
             paint.style = Paint.Style.FILL
             paint.color = shade
-            c.drawCircle(ex, ey, 6.8f, paint)
-            paint.color = color
-            c.drawCircle(ex, ey, 5.8f, paint)
+            c.drawCircle(elbowX - cos(a) * 3.8f, elbowY + sin(a) * 2.5f, 3.4f, paint)
+
+            c.save()
+            c.translate(ex, ey)
+            c.rotate(foreA * 0.4f * 57.2958f)
+            paint.color = shade
+            rect.set(-7.2f, -6.6f, 7.2f, 6.6f)
+            c.drawOval(rect, paint)
+            paint.color = faceCol
+            rect.set(-3.6f, -3.6f, 6.0f, 4.8f)
+            c.drawOval(rect, paint)
+            paint.color = deepShade
+            for (ci in -1..1) {
+                c.drawCircle(5.8f, ci * 2.3f, 1.15f, paint)
+            }
+            c.restore()
+
             paint.strokeCap = Paint.Cap.BUTT
             paint.strokeJoin = Paint.Join.MITER
+            paint.style = Paint.Style.FILL
         }
 
         private fun drawSnowSplats(c: Canvas) {
@@ -8440,6 +8494,32 @@ class SnowWallpaperService : WallpaperService() {
             paint.style = Paint.Style.FILL
         }
 
+        private fun drawShaggyYetiSilhouette(
+            c: Canvas,
+            cx: Float,
+            cy: Float,
+            rx: Float,
+            ry: Float,
+            spikes: Int,
+            spikeDepth: Float,
+            seedOffset: Float
+        ) {
+            path.reset()
+            for (i in 0 until spikes) {
+                val a0 = (i.toFloat() / spikes) * (2f * PI.toFloat())
+                val aMid = ((i + 0.5f) / spikes) * (2f * PI.toFloat())
+                val jitter = 0.85f + 0.3f * sin(i * 2.7f + seedOffset)
+                val ox = cx + cos(a0) * (rx + spikeDepth * jitter)
+                val oy = cy + sin(a0) * (ry + spikeDepth * 0.9f * jitter)
+                val ix = cx + cos(aMid) * (rx - 1.2f)
+                val iy = cy + sin(aMid) * (ry - 1.0f)
+                if (i == 0) path.moveTo(ox, oy) else path.lineTo(ox, oy)
+                path.lineTo(ix, iy)
+            }
+            path.close()
+            c.drawPath(path, paint)
+        }
+
         private fun drawYetiOnRope(c: Canvas) {
             val ys = yetiScale
             val gy = yetiRopeY
@@ -8447,6 +8527,8 @@ class SnowWallpaperService : WallpaperService() {
             val st = yetiStyle.coerceIn(0, 9)
             val pal = yetiPalette(st)
             val fur = pal[0]; val shade = pal[1]; val light = pal[2]; val face = pal[3]; val mouth = pal[4]; val eyeGlow = pal[5]
+            val deepShade = lerpColor(shade, pc("#0F172A"), 0.28f)
+            val irisCol = lerpColor(shade, face, 0.35f)
             val handRopeY = max(0f, gy - 58f * bodyScale)
             val pt = getRopePointAt(handRopeY, max(1f, yetiRopeLen), false)
             val ph = yetiClimbPhase
@@ -8458,7 +8540,7 @@ class SnowWallpaperService : WallpaperService() {
             c.scale(bodyScale, bodyScale)
             c.translate(0f, 58f)
 
-            // Jambes articulees sur la corde
+            // Jambes articulees avec griffes sur la corde
             for (side in intArrayOf(-1, 1)) {
                 val legPh = ph + (if (side == 1) PI.toFloat() else 0f)
                 val kneeLift = sin(legPh) * 5.5f
@@ -8472,11 +8554,11 @@ class SnowWallpaperService : WallpaperService() {
                 paint.style = Paint.Style.STROKE
                 paint.strokeCap = Paint.Cap.ROUND
                 paint.strokeJoin = Paint.Join.ROUND
-                paint.strokeWidth = 10.5f
-                paint.color = shade
+                paint.strokeWidth = 11f
+                paint.color = deepShade
                 path.reset(); path.moveTo(hipX, hipY); path.lineTo(kneeX, kneeY); path.lineTo(footX, footY); c.drawPath(path, paint)
 
-                paint.strokeWidth = 7.5f
+                paint.strokeWidth = 8.2f
                 paint.color = fur
                 c.drawPath(path, paint)
 
@@ -8485,8 +8567,12 @@ class SnowWallpaperService : WallpaperService() {
                 c.save()
                 c.translate(footX + side * 2f, footY + 1.5f)
                 c.rotate(side * 0.2f * 57.2958f)
-                rect.set(-6.5f, -4f, 6.5f, 4f)
+                rect.set(-6.8f, -4.2f, 6.8f, 4.2f)
                 c.drawOval(rect, paint)
+                paint.color = deepShade
+                for (ti in -1..1) {
+                    c.drawCircle(side * 5.4f, ti * 1.9f, 1.05f, paint)
+                }
                 c.restore()
             }
 
@@ -8496,39 +8582,72 @@ class SnowWallpaperService : WallpaperService() {
             c.rotate(torsoTiltDeg, 0f, -40f)
 
             paint.style = Paint.Style.FILL
-            paint.color = fur
-            for (i in 0 until 10) {
-                val ang = i * 0.6283f
-                c.drawCircle(cos(ang) * 18f, -40f + sin(ang) * 22f, 5.2f, paint)
-            }
-            rect.set(-19f, -63f, 19f, -17f)
-            c.drawOval(rect, paint)
+            paint.shader = RadialGradient(-4f, -48f, 25f, intArrayOf(light, fur, shade), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            drawShaggyYetiSilhouette(c, 0f, -40f, 18.5f, 22.5f, 16, 3.6f, 0.4f)
+            paint.shader = null
 
-            paint.color = light
-            rect.set(-12.5f, -54f, 12.5f, -20f)
+            paint.shader = RadialGradient(0f, -41f, 17f, intArrayOf(light, lerpColor(light, fur, 0.6f)), null, Shader.TileMode.CLAMP)
+            rect.set(-12.2f, -53.5f, 12.2f, -20.5f)
             c.drawOval(rect, paint)
+            paint.shader = null
 
-            // Tete & regard oriente vers le bas ou le haut
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeWidth = 1.1f
+            paint.color = withAlpha(shade, 115)
+            c.drawLine(-8f, -46f, -10f, -43f, paint)
+            c.drawLine(8f, -45f, 10f, -42f, paint)
+            c.drawLine(-5f, -31f, -6.5f, -28f, paint)
+            c.drawLine(5f, -31f, 6.5f, -28f, paint)
+            paint.strokeCap = Paint.Cap.BUTT
+            paint.style = Paint.Style.FILL
+
+            // Oreilles, tete & regard oriente vers le bas ou le haut
             val headShiftY = if (dirSign > 0f) 1.8f else -2.2f
-            paint.color = fur
-            c.drawCircle(0f, -64f + headShiftY, 13.5f, paint)
+            for (sSide in intArrayOf(-1, 1)) {
+                paint.color = shade
+                c.drawCircle(sSide * 13.5f, -65f + headShiftY, 4.2f, paint)
+                paint.color = face
+                c.drawCircle(sSide * 13.2f, -65f + headShiftY, 2.2f, paint)
+            }
+            paint.shader = RadialGradient(-3f, -69f + headShiftY, 16f, intArrayOf(light, fur, shade), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            drawShaggyYetiSilhouette(c, 0f, -64f + headShiftY, 13.2f, 13.0f, 12, 2.6f, 1.2f)
+            paint.shader = null
 
             paint.color = face
-            rect.set(-10f, -71.5f + headShiftY, 10f, -54.5f + headShiftY)
+            rect.set(-10f, -71.6f + headShiftY, 10f, -54.4f + headShiftY)
             c.drawOval(rect, paint)
 
-            val eyeY = -64.5f + headShiftY + (if (dirSign > 0f) 1.1f else -1.1f)
-            paint.color = eyeGlow
-            c.drawCircle(-4.2f, eyeY, 2.3f, paint)
-            c.drawCircle(4.2f, eyeY, 2.3f, paint)
-            paint.color = Color.parseColor("#1E242E")
-            val pupilY = eyeY + (if (dirSign > 0f) 0.5f else -0.5f)
-            c.drawCircle(-4.2f, pupilY, 1.1f, paint)
-            c.drawCircle(4.2f, pupilY, 1.1f, paint)
+            paint.color = withAlpha(shade, 105)
+            rect.set(-7.2f, -68.7f + headShiftY, 7.2f, -64.3f + headShiftY)
+            c.drawOval(rect, paint)
+            paint.color = withAlpha(mouth, 185)
+            c.drawCircle(-1.8f, -61f + headShiftY, 1.0f, paint)
+            c.drawCircle(1.8f, -61f + headShiftY, 1.0f, paint)
+
+            val eyeY = -64.8f + headShiftY + (if (dirSign > 0f) 1.0f else -1.0f)
+            val irisDy = if (dirSign > 0f) 0.35f else -0.35f
+            val pupilDy = if (dirSign > 0f) 0.45f else -0.45f
+            for (ex in floatArrayOf(-4.2f, 4.2f)) {
+                paint.color = eyeGlow
+                c.drawCircle(ex, eyeY, 2.4f, paint)
+                paint.color = irisCol
+                c.drawCircle(ex, eyeY + irisDy, 1.45f, paint)
+                paint.color = pc("#141820")
+                c.drawCircle(ex, eyeY + pupilDy, 0.9f, paint)
+                paint.color = Color.WHITE
+                c.drawCircle(ex - 0.65f, eyeY - 0.6f, 0.55f, paint)
+            }
 
             paint.color = mouth
-            rect.set(-3.6f, -59.3f + headShiftY, 3.6f, -55.7f + headShiftY)
+            rect.set(-3.8f, -59.4f + headShiftY, 3.8f, -55.6f + headShiftY)
             c.drawOval(rect, paint)
+            paint.color = Color.WHITE
+            path.reset()
+            path.moveTo(-2.2f, -57.8f + headShiftY); path.lineTo(-1.4f, -56.1f + headShiftY); path.lineTo(-0.5f, -57.8f + headShiftY)
+            path.lineTo(0.5f, -57.8f + headShiftY); path.lineTo(1.4f, -56.1f + headShiftY); path.lineTo(2.2f, -57.8f + headShiftY)
+            path.close()
+            c.drawPath(path, paint)
 
             if (st == 3) {
                 paint.color = Color.parseColor("#D62839")
@@ -8561,57 +8680,79 @@ class SnowWallpaperService : WallpaperService() {
                 paint.style = Paint.Style.STROKE
                 paint.strokeCap = Paint.Cap.ROUND
                 paint.strokeJoin = Paint.Join.ROUND
-                paint.strokeWidth = 10.5f
-                paint.color = shade
+                paint.strokeWidth = 11.4f
+                paint.color = deepShade
                 path.reset(); path.moveTo(shX, shY); path.lineTo(midX, midY); path.lineTo(handX, handY); c.drawPath(path, paint)
 
-                paint.strokeWidth = 7.5f
-                paint.color = light
+                paint.strokeWidth = 8.8f
+                paint.color = fur
                 c.drawPath(path, paint)
+
+                paint.strokeWidth = 4.2f
+                paint.color = light
+                path.reset(); path.moveTo(shX - side, shY - 1.5f); path.lineTo(midX - side, midY - 1.2f); c.drawPath(path, paint)
 
                 paint.style = Paint.Style.FILL
                 paint.color = shade
-                c.drawCircle(handX, handY, 5.4f, paint)
+                c.drawCircle(handX, handY, 5.8f, paint)
                 paint.color = face
-                c.drawCircle(handX - side * 1.2f, handY, 3.6f, paint)
+                c.drawCircle(handX - side * 1.3f, handY, 3.8f, paint)
+                paint.color = deepShade
+                for (ci in -1..1) {
+                    c.drawCircle(handX - side * 4.5f, handY + ci * 2.1f, 1.0f, paint)
+                }
             }
             drawClimbArm(-1f, ph)
             drawClimbArm(1f, ph + PI.toFloat())
 
             c.restore()
+            paint.shader = null
             paint.strokeCap = Paint.Cap.BUTT
             paint.strokeJoin = Paint.Join.MITER
             paint.style = Paint.Style.FILL
         }
 
-        private fun drawYetiPushArm(c: Canvas, sx: Float, sy: Float, pushProgress: Float, color: Int, shade: Int, faceCol: Int) {
+        private fun drawYetiPushArm(c: Canvas, sx: Float, sy: Float, pushProgress: Float, color: Int, shade: Int, faceCol: Int, light: Int = lerpColor(color, Color.WHITE, 0.35f)) {
             val reach = 14f + 34f * pushProgress
             val elbowX = sx + reach * 0.48f
             val elbowY = sy + (1f - pushProgress) * 9f - 2f
             val handX = sx + reach
             val handY = sy + (1f - pushProgress) * 5f - 3f
+            val deepShade = lerpColor(shade, pc("#0F172A"), 0.25f)
 
             paint.style = Paint.Style.STROKE
             paint.strokeCap = Paint.Cap.ROUND
             paint.strokeJoin = Paint.Join.ROUND
-            paint.strokeWidth = 12.5f
-            paint.color = shade
+            paint.strokeWidth = 13.4f
+            paint.color = deepShade
             path.reset()
             path.moveTo(sx, sy); path.lineTo(elbowX, elbowY); path.lineTo(handX, handY)
             c.drawPath(path, paint)
 
-            paint.strokeWidth = 9.8f
+            paint.strokeWidth = 10.4f
             paint.color = color
+            c.drawPath(path, paint)
+
+            paint.strokeWidth = 4.4f
+            paint.color = light
+            path.reset()
+            path.moveTo(sx, sy - 2f); path.lineTo(elbowX, elbowY - 2f); path.lineTo(handX - 2f, handY - 1.5f)
             c.drawPath(path, paint)
 
             paint.style = Paint.Style.FILL
             paint.color = shade
-            rect.set(handX - 5.5f, handY - 8.5f, handX + 9.5f, handY + 8.5f)
+            rect.set(handX - 5.8f, handY - 8.8f, handX + 9.8f, handY + 8.8f)
             c.drawOval(rect, paint)
             paint.color = faceCol
-            rect.set(handX - 1.7f, handY - 6.2f, handX + 8.7f, handY + 6.2f)
+            rect.set(handX - 1.8f, handY - 6.4f, handX + 9.0f, handY + 6.4f)
             c.drawOval(rect, paint)
+            paint.color = deepShade
+            for (ci in -1..1) {
+                c.drawCircle(handX + 9.2f, handY + ci * 2.8f, 1.25f, paint)
+            }
             paint.strokeCap = Paint.Cap.BUTT
+            paint.strokeJoin = Paint.Join.MITER
+            paint.style = Paint.Style.FILL
         }
 
         private fun drawYeti(c: Canvas) {
@@ -8655,6 +8796,8 @@ class SnowWallpaperService : WallpaperService() {
             val st = yetiStyle.coerceIn(0, 9)
             val pal = yetiPalette(st)
             val fur = pal[0]; val shade = pal[1]; val light = pal[2]; val face = pal[3]; val mouth = pal[4]; val eyeGlow = pal[5]
+            val deepShade = lerpColor(shade, pc("#0F172A"), 0.28f)
+            val irisCol = lerpColor(shade, face, 0.3f)
 
             var frontA = 25f
             var backA = 25f
@@ -8683,7 +8826,12 @@ class SnowWallpaperService : WallpaperService() {
             paint.style = Paint.Style.FILL
             paint.shader = null
 
-            // jambes articulees 2 segments (genoux qui flechissent a l'atterrissage & course)
+            // Ombre de contact douce au sol sous les bottes de neige
+            paint.color = Color.argb(66, 12, 20, 36)
+            rect.set(-20f - crouch * 3.5f, -3.9f, 22f + crouch * 3.5f, 4.9f)
+            c.drawOval(rect, paint)
+
+            // jambes articulees 2 segments + griffes + neige accrochee sur les pattes
             for (k in 0..1) {
                 val hipX = if (k == 0) -7f else 7f
                 val hipY = -22f + dropY
@@ -8698,18 +8846,31 @@ class SnowWallpaperService : WallpaperService() {
                 paint.style = Paint.Style.STROKE
                 paint.strokeCap = Paint.Cap.ROUND
                 paint.strokeJoin = Paint.Join.ROUND
-                paint.strokeWidth = 11.2f
-                paint.color = shade
+                paint.strokeWidth = 12.2f
+                paint.color = deepShade
                 path.reset(); path.moveTo(hipX, hipY); path.lineTo(kneeX, kneeY); path.lineTo(footX, footY); c.drawPath(path, paint)
 
-                paint.strokeWidth = 8.4f
+                paint.strokeWidth = 9.0f
                 paint.color = if (k == 1) fur else shade
                 c.drawPath(path, paint)
 
+                if (k == 1) {
+                    paint.strokeWidth = 3.5f
+                    paint.color = light
+                    path.reset(); path.moveTo(hipX + 1.5f, hipY); path.lineTo(kneeX + 1.5f, kneeY); c.drawPath(path, paint)
+                }
+
                 paint.style = Paint.Style.FILL
                 paint.color = shade
-                rect.set(footX - 6f, -7f - lift, footX + 9.5f, -lift)
-                c.drawRoundRect(rect, 3.2f, 3.2f, paint)
+                rect.set(footX - 6.5f, -7.2f - lift, footX + 9.5f, -lift)
+                c.drawRoundRect(rect, 3.4f, 3.4f, paint)
+                paint.color = Color.argb(184, 244, 250, 255)
+                rect.set(footX - 5.5f, -7.2f - lift, footX + 6.5f, -5.0f - lift)
+                c.drawRoundRect(rect, 1.1f, 1.1f, paint)
+                paint.color = deepShade
+                for (ti in 0..2) {
+                    c.drawCircle(footX + 8.5f, -5.2f - lift + ti * 1.8f, 1.1f, paint)
+                }
             }
 
             // Le haut du corps descend fluidement pendant l'accroupissement
@@ -8718,9 +8879,9 @@ class SnowWallpaperService : WallpaperService() {
 
             // bras arriere
             if (yetiState == 3) {
-                drawYetiPushArm(c, -2f, -48f, max(-0.2f, pushExt * 0.7f), shade, shade, face)
+                drawYetiPushArm(c, -2f, -48f, max(-0.2f, pushExt * 0.7f), shade, deepShade, face, fur)
             } else {
-                drawYetiArm(c, -3f, -48f, backA, shade, shade)
+                drawYetiArm(c, -3f, -48f, backA, shade, deepShade, fur, face)
             }
 
             // Cape royale sur le Roi couronne (7)
@@ -8734,17 +8895,26 @@ class SnowWallpaperService : WallpaperService() {
                 c.drawPath(path, paint)
             }
 
-            // corps poilu
-            paint.color = fur
-            for (i in 0 until 10) {
-                val ang = i * 0.6283f
-                c.drawCircle(cos(ang) * 17f, -36f + sin(ang) * 22f, 4.6f, paint)
-            }
-            rect.set(-17f, -58f, 17f, -14f)
+            // Torse volumetrique touffu & ventre eclaire
+            paint.shader = RadialGradient(2f, -44f, 25f, intArrayOf(light, fur, shade), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            drawShaggyYetiSilhouette(c, 0f, -36f, 17.5f, 22.0f, 16, 3.6f, 0.8f)
+            paint.shader = null
+
+            paint.shader = RadialGradient(4f, -40f, 16f, intArrayOf(light, lerpColor(light, fur, 0.55f)), null, Shader.TileMode.CLAMP)
+            rect.set(-7.5f, -50.2f, 13.5f, -19.8f)
             c.drawOval(rect, paint)
-            paint.color = light
-            rect.set(-7f, -50f, 13f, -20f)
-            c.drawOval(rect, paint)
+            paint.shader = null
+
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeWidth = 1.1f
+            paint.color = withAlpha(shade, 115)
+            c.drawLine(-7f, -45f, -9.2f, -41.8f, paint)
+            c.drawLine(-4f, -33f, -5.8f, -30f, paint)
+            c.drawLine(8f, -42f, 9.5f, -39f, paint)
+            c.drawLine(6f, -27f, 7.2f, -24f, paint)
+            paint.strokeCap = Paint.Cap.BUTT
+            paint.style = Paint.Style.FILL
 
             // Paillettes cosmiques (5)
             if (st == 5) {
@@ -8765,15 +8935,34 @@ class SnowWallpaperService : WallpaperService() {
                 c.drawRect(5.5f, -28.2f, 8f, -25f, paint)
             }
 
-            // tete & visage
-            paint.color = fur
-            c.drawCircle(-1f, -75f, 5f, paint)
-            c.drawCircle(7f, -77f, 5f, paint)
-            c.drawCircle(13f, -73f, 4.5f, paint)
-            c.drawCircle(6f, -64f, 12f, paint)
+            // Oreille velue, tete touffue, barbe & visage sculpte
+            paint.color = shade
+            c.drawCircle(-4.5f, -64.5f, 3.6f, paint)
             paint.color = face
-            rect.set(1f, -71f, 17f, -55f)
+            c.drawCircle(-4.3f, -64.5f, 1.9f, paint)
+
+            paint.shader = RadialGradient(4f, -69f, 15.5f, intArrayOf(light, fur, shade), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+            drawShaggyYetiSilhouette(c, 6f, -64f, 12.2f, 12.2f, 11, 2.5f, 1.9f)
+            paint.shader = null
+
+            paint.color = fur
+            path.reset()
+            path.moveTo(-2f, -59f); path.lineTo(1f, -51.5f); path.lineTo(5f, -55f)
+            path.lineTo(9f, -51f); path.lineTo(14f, -55.5f); path.lineTo(16f, -59f)
+            path.close()
+            c.drawPath(path, paint)
+
+            paint.shader = RadialGradient(10f, -64f, 9.5f, intArrayOf(lerpColor(face, Color.WHITE, 0.22f), face), null, Shader.TileMode.CLAMP)
+            rect.set(0.8f, -71.2f, 17.2f, -54.8f)
             c.drawOval(rect, paint)
+            paint.shader = null
+
+            paint.color = withAlpha(shade, 92)
+            rect.set(4.3f, -69f, 16.7f, -65f)
+            c.drawOval(rect, paint)
+            paint.color = withAlpha(mouth, 185)
+            c.drawCircle(9.4f, -61.2f, 0.95f, paint)
+            c.drawCircle(12.8f, -61.2f, 0.95f, paint)
 
             // Accessoires de tete / cou selon le modele (0..9)
             when (st) {
@@ -8806,6 +8995,7 @@ class SnowWallpaperService : WallpaperService() {
                     c.drawLine(-2f, -81f, 2f, -85f, paint)
                     c.drawLine(10f, -74f, 15f, -86f, paint)
                     c.drawLine(13f, -81f, 9f, -85f, paint)
+                    paint.strokeCap = Paint.Cap.BUTT
                     paint.style = Paint.Style.FILL
                 }
                 6 -> {
@@ -8836,13 +9026,18 @@ class SnowWallpaperService : WallpaperService() {
                 }
             }
 
-            // yeux furieux / bandeau pirate
-            paint.color = eyeGlow
-            c.drawCircle(8f, -65f, 2.7f, paint)
-            c.drawCircle(14f, -65f, 2.7f, paint)
-            paint.color = cDark
-            c.drawCircle(9f, -65f, 1.3f, paint)
-            c.drawCircle(15f, -65f, 1.3f, paint)
+            // yeux expressifs (sclere + iris colore + pupille + reflet) & sourcils
+            for (ex in floatArrayOf(8f, 14f)) {
+                val px = ex + 0.8f
+                paint.color = eyeGlow
+                c.drawCircle(ex, -65f, 2.75f, paint)
+                paint.color = irisCol
+                c.drawCircle(px, -65f, 1.65f, paint)
+                paint.color = pc("#141820")
+                c.drawCircle(px + 0.2f, -65f, 1.0f, paint)
+                paint.color = Color.WHITE
+                c.drawCircle(ex - 0.7f, -65.8f, 0.65f, paint)
+            }
             if (st == 6) {
                 paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.3f; paint.color = Color.parseColor("#1A1C22")
                 c.drawLine(0f, -69f, 17f, -62f, paint)
@@ -8850,41 +9045,45 @@ class SnowWallpaperService : WallpaperService() {
                 c.drawCircle(14f, -65f, 3.2f, paint)
             } else {
                 paint.style = Paint.Style.STROKE
-                paint.strokeWidth = 1.6f
+                paint.strokeWidth = 1.8f
                 paint.strokeCap = Paint.Cap.ROUND
                 paint.color = Color.parseColor("#232832")
-                c.drawLine(4.5f, -70f, 10.5f, -67f, paint)
-                c.drawLine(17.5f, -70f, 12f, -67f, paint)
+                c.drawLine(4.5f, -70.2f, 10.5f, -67f, paint)
+                c.drawLine(17.5f, -70.2f, 12f, -67f, paint)
+                paint.strokeCap = Paint.Cap.BUTT
                 paint.style = Paint.Style.FILL
             }
 
-            // bouche + crocs
+            // bouche + crocs prononces
             paint.color = mouth
             if (roar) {
-                rect.set(6f, -62f, 16f, -53f)
+                rect.set(6.3f, -61.8f, 15.7f, -52.6f)
             } else {
-                rect.set(7f, -59f, 15f, -55f)
+                rect.set(6.3f, -58.9f, 15.7f, -54.7f)
             }
             c.drawOval(rect, paint)
             paint.color = Color.WHITE
             path.reset()
-            path.moveTo(8f, if (roar) -60f else -58f)
-            path.lineTo(9.5f, -56.5f)
-            path.lineTo(11f, if (roar) -60f else -58f)
-            path.lineTo(12.5f, -56.5f)
-            path.lineTo(14f, if (roar) -60f else -58f)
+            path.moveTo(7.4f, if (roar) -60.2f else -58.2f)
+            path.lineTo(9.0f, if (roar) -55.4f else -56.2f)
+            path.lineTo(10.5f, if (roar) -60.2f else -58.2f)
+            path.lineTo(11.8f, if (roar) -56.2f else -56.6f)
+            path.lineTo(13.2f, if (roar) -60.2f else -58.2f)
+            path.lineTo(14.5f, if (roar) -55.4f else -56.2f)
+            path.lineTo(15.2f, if (roar) -60.2f else -58.2f)
             path.close()
             c.drawPath(path, paint)
 
             // bras avant
             if (yetiState == 3) {
-                drawYetiPushArm(c, 5f, -48f, max(-0.25f, pushExt), fur, shade, face)
+                drawYetiPushArm(c, 5f, -48f, max(-0.25f, pushExt), fur, shade, face, light)
             } else {
-                drawYetiArm(c, 5f, -48f, frontA, fur, shade)
+                drawYetiArm(c, 5f, -48f, frontA, fur, shade, light, face)
             }
 
             c.restore()
             c.restore()
+            paint.shader = null
             paint.strokeCap = Paint.Cap.BUTT
             paint.strokeJoin = Paint.Join.MITER
             paint.style = Paint.Style.FILL

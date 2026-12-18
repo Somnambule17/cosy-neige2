@@ -25,6 +25,8 @@ import android.media.AudioTrack
 import android.media.ExifInterface
 import android.net.Uri
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -44,6 +46,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToLong
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -525,31 +528,82 @@ class MainActivity : Activity() {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         val path = Path()
         val rect = RectF()
-        val furC = arrayOf("#DCE8F5", "#7A4B2A", "#6CC4F2", "#EEF4FA", "#2F6E49", "#5A3791", "#4F5B69", "#F3E6C8", "#252B36", "#F49AC1")[st]
-        val shadeC = arrayOf("#A9BBD3", "#513019", "#378BBF", "#B6C6D9", "#1B472E", "#371D63", "#2E3640", "#BFA878", "#141820", "#C96694")[st]
-        val lightC = arrayOf("#F4F8FF", "#A8734A", "#C7ECFF", "#FFFFFF", "#66A67D", "#9A75D6", "#808E9E", "#FFF9EB", "#465066", "#FFD4E8")[st]
-        val faceC = arrayOf("#9CC4E8", "#E5B890", "#E1F6FF", "#F4C2A6", "#B9D9AF", "#C7B0F2", "#D8B094", "#E8D3AD", "#A9B8CC", "#FFE8F3")[st]
+        val furC = Color.parseColor(arrayOf("#DCE8F5", "#7A4B2A", "#6CC4F2", "#EEF4FA", "#2F6E49", "#5A3791", "#4F5B69", "#F3E6C8", "#252B36", "#F49AC1")[st])
+        val shadeC = Color.parseColor(arrayOf("#A9BBD3", "#513019", "#378BBF", "#B6C6D9", "#1B472E", "#371D63", "#2E3640", "#BFA878", "#141820", "#C96694")[st])
+        val lightC = Color.parseColor(arrayOf("#F4F8FF", "#A8734A", "#C7ECFF", "#FFFFFF", "#66A67D", "#9A75D6", "#808E9E", "#FFF9EB", "#465066", "#FFD4E8")[st])
+        val faceC = Color.parseColor(arrayOf("#9CC4E8", "#E5B890", "#E1F6FF", "#F4C2A6", "#B9D9AF", "#C7B0F2", "#D8B094", "#E8D3AD", "#A9B8CC", "#FFE8F3")[st])
+        val mouthC = Color.parseColor(arrayOf("#3E5B7A", "#3A1E10", "#1E4B6B", "#733030", "#193322", "#24133D", "#2E1C1A", "#573B26", "#161B24", "#7D2C52")[st])
         val sc = h / 102f
         c.save()
         c.translate(w * 0.46f, h * 0.90f)
         c.scale(sc, sc)
 
         p.style = Paint.Style.FILL
+        p.color = Color.argb(66, 12, 20, 36)
+        rect.set(-20f, -3.5f, 22f, 4.5f)
+        c.drawOval(rect, p)
+
         if (st == 7) {
             p.color = Color.parseColor("#B91C1C")
             path.reset(); path.moveTo(-8f, -54f); path.quadTo(-24f, -30f, -22f, -6f); path.lineTo(-4f, -10f); path.close(); c.drawPath(path, p)
         }
-        p.color = Color.parseColor(shadeC)
+        p.color = shadeC
         rect.set(-12f, -18f, -2f, 0f); c.drawRoundRect(rect, 4f, 4f, p)
         rect.set(2f, -18f, 12f, 0f); c.drawRoundRect(rect, 4f, 4f, p)
-        p.color = Color.parseColor(furC)
-        rect.set(-17f, -58f, 17f, -14f); c.drawOval(rect, p)
-        p.color = Color.parseColor(lightC)
+        p.color = Color.argb(180, 244, 250, 255)
+        rect.set(-11f, -4f, -3f, -1.5f); c.drawRoundRect(rect, 1f, 1f, p)
+        rect.set(3f, -4f, 11f, -1.5f); c.drawRoundRect(rect, 1f, 1f, p)
+
+        // Torse touffu avec dégradé volumétrique
+        p.shader = RadialGradient(2f, -44f, 25f, intArrayOf(lightC, furC, shadeC), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+        path.reset()
+        for (i in 0 until 14) {
+            val a0 = (i / 14f) * (2f * PI.toFloat())
+            val aMid = ((i + 0.5f) / 14f) * (2f * PI.toFloat())
+            val jit = 0.85f + 0.3f * sin(i * 2.7f + 0.8f)
+            val ox = cos(a0) * (17.5f + 3.4f * jit)
+            val oy = -36f + sin(a0) * (22f + 3.0f * jit)
+            val ix = cos(aMid) * 16.3f
+            val iy = -36f + sin(aMid) * 21f
+            if (i == 0) path.moveTo(ox, oy) else path.lineTo(ox, oy)
+            path.lineTo(ix, iy)
+        }
+        path.close()
+        c.drawPath(path, p)
+        p.shader = null
+
+        p.color = lightC
         rect.set(-7f, -50f, 13f, -20f); c.drawOval(rect, p)
         if (st == 3) { p.color = Color.parseColor("#1F242D"); c.drawRect(-16f, -29f, 16f, -24.2f, p); p.color = Color.parseColor("#FFD166"); c.drawRect(3f, -30f, 9f, -23.2f, p) }
 
-        p.color = Color.parseColor(furC); c.drawCircle(6f, -64f, 12f, p)
-        p.color = Color.parseColor(faceC); rect.set(1f, -71f, 17f, -55f); c.drawOval(rect, p)
+        // Oreille et contour tête touffue + barbe
+        p.color = shadeC; c.drawCircle(-4.5f, -64.5f, 3.6f, p)
+        p.color = faceC; c.drawCircle(-4.3f, -64.5f, 1.9f, p)
+        p.shader = RadialGradient(4f, -69f, 15.5f, intArrayOf(lightC, furC, shadeC), floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP)
+        path.reset()
+        for (i in 0 until 11) {
+            val a0 = (i / 11f) * (2f * PI.toFloat())
+            val aMid = ((i + 0.5f) / 11f) * (2f * PI.toFloat())
+            val jit = 0.85f + 0.3f * sin(i * 2.7f + 1.9f)
+            val ox = 6f + cos(a0) * (12.2f + 2.4f * jit)
+            val oy = -64f + sin(a0) * (12.2f + 2.2f * jit)
+            val ix = 6f + cos(aMid) * 11f
+            val iy = -64f + sin(aMid) * 11.2f
+            if (i == 0) path.moveTo(ox, oy) else path.lineTo(ox, oy)
+            path.lineTo(ix, iy)
+        }
+        path.close()
+        c.drawPath(path, p)
+        p.shader = null
+        p.color = furC
+        path.reset(); path.moveTo(-2f, -59f); path.lineTo(1f, -51.5f); path.lineTo(5f, -55f); path.lineTo(9f, -51f); path.lineTo(14f, -55.5f); path.lineTo(16f, -59f); path.close(); c.drawPath(path, p)
+
+        p.color = faceC; rect.set(1f, -71f, 17f, -55f); c.drawOval(rect, p)
+        p.color = Color.argb(90, Color.red(shadeC), Color.green(shadeC), Color.blue(shadeC))
+        rect.set(4.5f, -69f, 16.5f, -65f); c.drawOval(rect, p)
+        p.color = Color.argb(180, Color.red(mouthC), Color.green(mouthC), Color.blue(mouthC))
+        c.drawCircle(9.4f, -61.2f, 0.95f, p); c.drawCircle(12.8f, -61.2f, 0.95f, p)
+
         when (st) {
             1 -> { p.color = Color.parseColor("#F3E5C8"); c.drawCircle(-2f, -77f, 4f, p); c.drawCircle(14f, -77f, 4f, p) }
             2 -> { p.color = Color.parseColor("#DDF5FF"); for (bx in floatArrayOf(0f, 6f, 11f)) { path.reset(); path.moveTo(bx - 2.5f, -75f); path.lineTo(bx, -88f); path.lineTo(bx + 2.5f, -75f); path.close(); c.drawPath(path, p) } }
@@ -561,9 +615,16 @@ class MainActivity : Activity() {
             8 -> { p.color = Color.parseColor("#D62839"); c.drawRect(-5f, -74f, 17f, -70f, p) }
             9 -> { p.color = Color.parseColor("#2DD4BF"); rect.set(-2f, -55f, 17f, -50f); c.drawRoundRect(rect, 2f, 2f, p) }
         }
-        p.color = Color.parseColor(if (st == 2) "#B8F3FF" else if (st == 5) "#FFD166" else if (st == 8) "#FF5A5F" else "#FFFFFF")
-        c.drawCircle(8f, -65f, 2.5f, p); c.drawCircle(14f, -65f, 2.5f, p)
-        p.color = Color.parseColor("#1E242E"); c.drawCircle(9f, -65f, 1.2f, p); c.drawCircle(15f, -65f, 1.2f, p)
+        val scleraC = Color.parseColor(if (st == 2) "#B8F3FF" else if (st == 5) "#FFD166" else if (st == 8) "#FF5A5F" else "#FFFFFF")
+        for (ex in floatArrayOf(8f, 14f)) {
+            p.color = scleraC; c.drawCircle(ex, -65f, 2.7f, p)
+            p.color = shadeC; c.drawCircle(ex + 0.8f, -65f, 1.6f, p)
+            p.color = Color.parseColor("#141820"); c.drawCircle(ex + 1.0f, -65f, 0.95f, p)
+            p.color = Color.WHITE; c.drawCircle(ex - 0.7f, -65.8f, 0.6f, p)
+        }
+        p.color = mouthC; rect.set(6.5f, -59f, 15.5f, -54.8f); c.drawOval(rect, p)
+        p.color = Color.WHITE
+        path.reset(); path.moveTo(7.8f, -58.2f); path.lineTo(9.3f, -55.8f); path.lineTo(10.8f, -58.2f); path.lineTo(12.2f, -58.2f); path.lineTo(13.6f, -55.8f); path.lineTo(14.8f, -58.2f); path.close(); c.drawPath(path, p)
         c.restore()
     }
 
@@ -630,6 +691,25 @@ class MainActivity : Activity() {
                 try { track?.release() } catch (_: Throwable) {}
             }
         }.start()
+    }
+
+    private fun playTestVibration(durPct: Int) {
+        try {
+            @Suppress("DEPRECATION")
+            val vib = getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator ?: return
+            if (!vib.hasVibrator()) return
+            val scale = (30f + durPct.coerceIn(0, 100) * 2f) / 100f
+            val base = longArrayOf(0L, 140L, 55L, 95L, 55L, 65L)
+            val scaled = LongArray(base.size) { idx ->
+                when {
+                    idx == 0 -> 0L
+                    idx % 2 == 1 -> max(12L, (base[idx] * scale).roundToLong())
+                    else -> max(15L, (base[idx] * (0.65f + 0.35f * scale)).roundToLong())
+                }
+            }
+            vib.vibrate(VibrationEffect.createWaveform(scaled, -1))
+        } catch (_: Throwable) {
+        }
     }
 
     private fun renderElfPreview(c: Canvas, st: Int, w: Int, h: Int) {
@@ -1066,6 +1146,16 @@ class MainActivity : Activity() {
         }
         note(cSound, "Tintement choisi au toucher de la cloche, doux vent et grelots au passage du traîneau, et crépitement des feux d'artifice sur les cadeaux.")
 
+        // Vibrations Cloche & Feux d'artifice
+        val cVib = card(col, "📳 Vibrations (cloche & feux)")
+        toggle(cVib, "Vibration de la cloche (Marche / Arrêt)", "vib_bell_on", true)
+        toggle(cVib, "Vibration des feux d'artifice (Marche / Arrêt)", "vib_firework_on", true)
+        slider(cVib, "Longueur de la vibration", "vib_duration", 35, 100) { "${30 + it * 2} %" }
+        button(cVib, "📳 Tester la vibration", Color.parseColor("#1B5E20")) {
+            playTestVibration(sp.getInt("vib_duration", 35))
+        }
+        note(cVib, "Active ou coupe les vibrations de la cloche et des feux d'artifice, et ajuste leur durée de 30 % (courte) à 230 % (longue).")
+
         // Etoiles filantes
         val cStars = card(col, "🌠 Étoiles filantes")
         toggle(cStars, "Étoiles filantes", "stars_on", true)
@@ -1232,7 +1322,7 @@ class MainActivity : Activity() {
         val cSanta = card(col, "🎅 Le Père Noël")
         settingImage(cSanta, R.drawable.arrival_1)
         toggle(cSanta, "Père Noël activé", "santa_on", true)
-        toggle(cSanta, "Cloche / boule interactive (vibration courte)", "bell_on", true)
+        toggle(cSanta, "Cloche / boule interactive", "bell_on", true)
         val bellStyleLbl = TextView(this)
         bellStyleLbl.text = "10 cloches & grelots + 5 boules de Noël (défilement ↔)"
         bellStyleLbl.textSize = 15f

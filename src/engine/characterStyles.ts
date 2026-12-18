@@ -143,6 +143,35 @@ export const ELF_SPECS: ElfStyleSpec[] = [
   { tunic: '#0F766E', tunicDark: '#094D47', belt: '#78350F', buckle: '#FBBF24', hat: '#115E59', hatDark: '#0A3B38', trim: '#FDE68A', boots: '#292524', skin: '#ECCFA8', hair: '#451A03', scarf: '#D97706', scarfStripe: '#FEF3C7', accent: 'goggles' },
 ];
 
+function drawShaggyFurSilhouette(
+  c: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  spikes: number,
+  spikeDepth: number,
+  fillStyle: string | CanvasGradient,
+  seedOffset = 0
+) {
+  c.fillStyle = fillStyle;
+  c.beginPath();
+  for (let i = 0; i < spikes; i++) {
+    const a0 = (i / spikes) * Math.PI * 2;
+    const aMid = ((i + 0.5) / spikes) * Math.PI * 2;
+    const jitter = 0.85 + 0.3 * Math.sin(i * 2.7 + seedOffset);
+    const ox = cx + Math.cos(a0) * (rx + spikeDepth * jitter);
+    const oy = cy + Math.sin(a0) * (ry + spikeDepth * 0.9 * jitter);
+    const ix = cx + Math.cos(aMid) * (rx - 1.2);
+    const iy = cy + Math.sin(aMid) * (ry - 1.0);
+    if (i === 0) c.moveTo(ox, oy);
+    else c.lineTo(ox, oy);
+    c.lineTo(ix, iy);
+  }
+  c.closePath();
+  c.fill();
+}
+
 export function drawYetiRopeVector(
   c: CanvasRenderingContext2D,
   styleIdx: number,
@@ -157,15 +186,15 @@ export function drawYetiRopeVector(
   const shade = rgbCss(spec.shade);
   const light = rgbCss(spec.light);
   const face = rgbCss(spec.face);
+  const deepShade = rgbCss(lerpColor(spec.shade, parseHex('#0F172A'), 0.28));
 
   const ph = opts.climbPhase ?? t * 9;
   const dir = opts.climbingDown === false ? -1 : 1;
 
   // Alternating hand-over-hand reach cycles on the rope (at x ≈ 0)
-  // Left & right arms 180 deg out of phase: one pulls down along rope while the other reaches up/out for the next grip
   const drawClimbArm = (side: -1 | 1, armPh: number) => {
-    const reachWave = Math.sin(armPh); // +1 top reach, -1 bottom pull
-    const outWave = Math.max(0, Math.cos(armPh * dir)); // swings slightly outward when releasing to re-grip
+    const reachWave = Math.sin(armPh);
+    const outWave = Math.max(0, Math.cos(armPh * dir));
     const shX = side * 16;
     const shY = -52 - reachWave * 2.5;
     const handX = side * (1.8 + outWave * 6.5);
@@ -175,8 +204,16 @@ export function drawYetiRopeVector(
 
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    c.strokeStyle = shade;
-    c.lineWidth = 10.5;
+    c.strokeStyle = deepShade;
+    c.lineWidth = 11.4;
+    c.beginPath();
+    c.moveTo(shX, shY);
+    c.lineTo(midX, midY);
+    c.lineTo(handX, handY);
+    c.stroke();
+
+    c.strokeStyle = fur;
+    c.lineWidth = 8.8;
     c.beginPath();
     c.moveTo(shX, shY);
     c.lineTo(midX, midY);
@@ -184,22 +221,27 @@ export function drawYetiRopeVector(
     c.stroke();
 
     c.strokeStyle = light;
-    c.lineWidth = 7.5;
+    c.lineWidth = 4.2;
     c.beginPath();
-    c.moveTo(shX, shY);
-    c.lineTo(midX, midY);
-    c.lineTo(handX, handY);
+    c.moveTo(shX - side * 1, shY - 1.5);
+    c.lineTo(midX - side * 1, midY - 1.2);
     c.stroke();
 
-    // Gripping paw wrapping around the rope
+    // Gripping paw + knuckles & claws wrapping around the rope
     c.fillStyle = shade;
     c.beginPath();
-    c.arc(handX, handY, 5.4, 0, Math.PI * 2);
+    c.arc(handX, handY, 5.8, 0, Math.PI * 2);
     c.fill();
     c.fillStyle = face;
     c.beginPath();
-    c.arc(handX - side * 1.2, handY, 3.6, 0, Math.PI * 2);
+    c.arc(handX - side * 1.3, handY, 3.8, 0, Math.PI * 2);
     c.fill();
+    c.fillStyle = deepShade;
+    for (let ci = -1; ci <= 1; ci++) {
+      c.beginPath();
+      c.arc(handX - side * 4.5, handY + ci * 2.1, 1.0, 0, Math.PI * 2);
+      c.fill();
+    }
   };
 
   // Articulated legs bracing/pumping as the Yeti climbs along the rope
@@ -215,8 +257,8 @@ export function drawYetiRopeVector(
 
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    c.strokeStyle = shade;
-    c.lineWidth = 10.5;
+    c.strokeStyle = deepShade;
+    c.lineWidth = 11;
     c.beginPath();
     c.moveTo(hipX, hipY);
     c.lineTo(kneeX, kneeY);
@@ -224,7 +266,7 @@ export function drawYetiRopeVector(
     c.stroke();
 
     c.strokeStyle = fur;
-    c.lineWidth = 7.5;
+    c.lineWidth = 8.2;
     c.beginPath();
     c.moveTo(hipX, hipY);
     c.lineTo(kneeX, kneeY);
@@ -233,8 +275,14 @@ export function drawYetiRopeVector(
 
     c.fillStyle = shade;
     c.beginPath();
-    c.ellipse(footX + side * 2, footY + 1.5, 6.5, 4, side * 0.2, 0, Math.PI * 2);
+    c.ellipse(footX + side * 2, footY + 1.5, 6.8, 4.2, side * 0.2, 0, Math.PI * 2);
     c.fill();
+    c.fillStyle = deepShade;
+    for (let ti = -1; ti <= 1; ti++) {
+      c.beginPath();
+      c.arc(footX + side * 7.2, footY + 1.5 + ti * 1.9, 1.05, 0, Math.PI * 2);
+      c.fill();
+    }
   }
 
   // Slight torso tilt driven by which arm is pulling harder
@@ -244,51 +292,101 @@ export function drawYetiRopeVector(
   c.rotate(torsoTilt);
   c.translate(0, 40);
 
-  // Fluffy rounded torso contour
-  c.fillStyle = fur;
-  for (let i = 0; i < 10; i++) {
-    const ang = i * 0.6283;
+  // Volumetric shaggy torso
+  const bodyGrad = c.createRadialGradient(-4, -48, 4, 0, -39, 25);
+  bodyGrad.addColorStop(0, light);
+  bodyGrad.addColorStop(0.55, fur);
+  bodyGrad.addColorStop(1, shade);
+  drawShaggyFurSilhouette(c, 0, -40, 18.5, 22.5, 16, 3.6, bodyGrad, 0.4);
+
+  // Belly patch & shoulder ruff
+  const bellyGrad = c.createRadialGradient(0, -41, 2, 0, -37, 17);
+  bellyGrad.addColorStop(0, light);
+  bellyGrad.addColorStop(1, rgbCss(lerpColor(spec.light, spec.fur, 0.6)));
+  c.fillStyle = bellyGrad;
+  c.beginPath();
+  c.ellipse(0, -37, 12.2, 16.5, 0, 0, Math.PI * 2);
+  c.fill();
+
+  // Subtle fur hair strands on torso
+  c.strokeStyle = rgbCss(spec.shade, 0.45);
+  c.lineWidth = 1.1;
+  c.lineCap = 'round';
+  for (const [fx, fy, dx, dy] of [[-8, -46, -2, 3], [8, -45, 2, 3], [-5, -31, -1.5, 3], [5, -31, 1.5, 3]]) {
     c.beginPath();
-    c.arc(Math.cos(ang) * 18, -40 + Math.sin(ang) * 22, 5.2, 0, Math.PI * 2);
+    c.moveTo(fx, fy);
+    c.lineTo(fx + dx, fy + dy);
+    c.stroke();
+  }
+
+  // Head & ears
+  const headShiftY = dir > 0 ? 1.8 : -2.2;
+  for (const sSide of [-1, 1] as const) {
+    c.fillStyle = shade;
+    c.beginPath();
+    c.arc(sSide * 13.5, -65 + headShiftY, 4.2, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = face;
+    c.beginPath();
+    c.arc(sSide * 13.2, -65 + headShiftY, 2.2, 0, Math.PI * 2);
     c.fill();
   }
-  c.beginPath();
-  c.ellipse(0, -40, 19, 23, 0, 0, Math.PI * 2);
-  c.fill();
-
-  c.fillStyle = light;
-  c.beginPath();
-  c.ellipse(0, -37, 12.5, 17, 0, 0, Math.PI * 2);
-  c.fill();
-
-  // Head & facial expression (looking slightly down during descent or up during ascent)
-  const headShiftY = dir > 0 ? 1.8 : -2.2;
-  c.fillStyle = fur;
-  c.beginPath();
-  c.arc(0, -64 + headShiftY, 13.5, 0, Math.PI * 2);
-  c.fill();
+  const headGrad = c.createRadialGradient(-3, -69 + headShiftY, 2, 0, -64 + headShiftY, 16);
+  headGrad.addColorStop(0, light);
+  headGrad.addColorStop(0.6, fur);
+  headGrad.addColorStop(1, shade);
+  drawShaggyFurSilhouette(c, 0, -64 + headShiftY, 13.2, 13.0, 12, 2.6, headGrad, 1.2);
 
   c.fillStyle = face;
   c.beginPath();
-  c.ellipse(0, -63 + headShiftY, 10, 8.5, 0, 0, Math.PI * 2);
+  c.ellipse(0, -63 + headShiftY, 10, 8.6, 0, 0, Math.PI * 2);
   c.fill();
 
-  const eyeY = -64.5 + headShiftY + (dir > 0 ? 1.1 : -1.1);
-  c.fillStyle = spec.eyeGlow || '#FFFFFF';
+  // Brow shadow ridge + dual nostrils
+  c.fillStyle = rgbCss(spec.shade, 0.42);
   c.beginPath();
-  c.arc(-4.2, eyeY, 2.3, 0, Math.PI * 2);
-  c.arc(4.2, eyeY, 2.3, 0, Math.PI * 2);
+  c.ellipse(0, -66.5 + headShiftY, 7.2, 2.2, 0, 0, Math.PI * 2);
   c.fill();
-  c.fillStyle = '#1E242E';
+  c.fillStyle = rgbCss(spec.mouth, 0.72);
   c.beginPath();
-  c.arc(-4.2, eyeY + (dir > 0 ? 0.5 : -0.5), 1.1, 0, Math.PI * 2);
-  c.arc(4.2, eyeY + (dir > 0 ? 0.5 : -0.5), 1.1, 0, Math.PI * 2);
+  c.ellipse(-1.8, -61 + headShiftY, 1.1, 0.75, -0.25, 0, Math.PI * 2);
+  c.ellipse(1.8, -61 + headShiftY, 1.1, 0.75, 0.25, 0, Math.PI * 2);
   c.fill();
 
-  // Gritted determined mouth
+  const eyeY = -64.8 + headShiftY + (dir > 0 ? 1.0 : -1.0);
+  const irisCss = rgbCss(lerpColor(spec.shade, spec.face, 0.35));
+  for (const ex of [-4.2, 4.2]) {
+    c.fillStyle = spec.eyeGlow || '#FFFFFF';
+    c.beginPath();
+    c.arc(ex, eyeY, 2.4, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = irisCss;
+    c.beginPath();
+    c.arc(ex, eyeY + (dir > 0 ? 0.35 : -0.35), 1.45, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#141820';
+    c.beginPath();
+    c.arc(ex, eyeY + (dir > 0 ? 0.45 : -0.45), 0.9, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = '#FFFFFF';
+    c.beginPath();
+    c.arc(ex - 0.65, eyeY - 0.6, 0.55, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  // Gritted determined mouth + fangs
   c.fillStyle = rgbCss(spec.mouth);
   c.beginPath();
-  c.ellipse(0, -57.5 + headShiftY, 3.6, 1.8, 0, 0, Math.PI * 2);
+  c.ellipse(0, -57.5 + headShiftY, 3.8, 1.9, 0, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = '#FFFFFF';
+  c.beginPath();
+  c.moveTo(-2.2, -57.8 + headShiftY);
+  c.lineTo(-1.4, -56.1 + headShiftY);
+  c.lineTo(-0.5, -57.8 + headShiftY);
+  c.moveTo(0.5, -57.8 + headShiftY);
+  c.lineTo(1.4, -56.1 + headShiftY);
+  c.lineTo(2.2, -57.8 + headShiftY);
   c.fill();
 
   if (spec.hat === 'santa') {
@@ -337,40 +435,68 @@ function drawYetiArmLocal(
   sy: number,
   angDeg: number,
   color: RGB,
-  shade: RGB
+  shade: RGB,
+  light?: RGB,
+  face?: RGB
 ) {
   const a = angDeg * 0.0174533;
-  // Two-segment articulated arm (upper arm + forward-bent forearm)
-  const elbowX = sx + Math.sin(a) * 13.5;
-  const elbowY = sy + Math.cos(a) * 13.5;
-  const foreA = a + 0.36; // slight natural elbow flexion forward
-  const ex = elbowX + Math.sin(foreA) * 12.5;
-  const ey = elbowY + Math.cos(foreA) * 12.5;
+  const elbowX = sx + Math.sin(a) * 14.0;
+  const elbowY = sy + Math.cos(a) * 14.0;
+  const foreA = a + 0.38;
+  const ex = elbowX + Math.sin(foreA) * 13.0;
+  const ey = elbowY + Math.cos(foreA) * 13.0;
+  const deepShade = lerpColor(shade, parseHex('#0F172A'), 0.25);
 
   c.lineCap = 'round';
   c.lineJoin = 'round';
-  c.strokeStyle = rgbCss(shade);
-  c.lineWidth = 11.5;
+  // Shadow/outline muscle sleeve
+  c.strokeStyle = rgbCss(deepShade);
+  c.lineWidth = 12.6;
   c.beginPath();
   c.moveTo(sx, sy);
   c.lineTo(elbowX, elbowY);
   c.lineTo(ex, ey);
   c.stroke();
+
+  // Main fur arm
   c.strokeStyle = rgbCss(color);
-  c.lineWidth = 9;
+  c.lineWidth = 9.8;
   c.beginPath();
   c.moveTo(sx, sy);
   c.lineTo(elbowX, elbowY);
   c.lineTo(ex, ey);
   c.stroke();
+
+  // Highlight fur sheen along upper bicep & forearm
+  c.strokeStyle = rgbCss(light ?? lerpColor(color, parseHex('#FFFFFF'), 0.35));
+  c.lineWidth = 4.2;
+  c.beginPath();
+  c.moveTo(sx + 1, sy - 1.5);
+  c.lineTo(elbowX + 1.2, elbowY - 1.2);
+  c.lineTo(ex + 0.8, ey - 1.0);
+  c.stroke();
+
+  // Elbow fur tuft
   c.fillStyle = rgbCss(shade);
   c.beginPath();
-  c.arc(ex, ey, 6.8, 0, Math.PI * 2);
+  c.arc(elbowX - Math.cos(a) * 3.8, elbowY + Math.sin(a) * 2.5, 3.4, 0, Math.PI * 2);
   c.fill();
-  c.fillStyle = rgbCss(color);
+
+  // Heavy clawed fist/paw
+  c.fillStyle = rgbCss(shade);
   c.beginPath();
-  c.arc(ex, ey, 5.8, 0, Math.PI * 2);
+  c.ellipse(ex, ey, 7.2, 6.6, foreA * 0.4, 0, Math.PI * 2);
   c.fill();
+  c.fillStyle = rgbCss(face ?? lerpColor(color, parseHex('#FFFFFF'), 0.15));
+  c.beginPath();
+  c.ellipse(ex + 1.2, ey + 0.6, 4.8, 4.2, foreA * 0.4, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = rgbCss(deepShade);
+  for (let ci = -1; ci <= 1; ci++) {
+    c.beginPath();
+    c.arc(ex + 5.8, ey + ci * 2.3, 1.15, 0, Math.PI * 2);
+    c.fill();
+  }
   c.lineCap = 'butt';
 }
 
@@ -381,18 +507,20 @@ function drawYetiPushArmLocal(
   pushProgress: number,
   color: RGB,
   shade: RGB,
-  face: RGB
+  face: RGB,
+  light?: RGB
 ) {
   const reach = 14 + 34 * pushProgress;
   const elbowX = sx + reach * 0.48;
   const elbowY = sy + (1 - pushProgress) * 9 - 2;
   const handX = sx + reach;
   const handY = sy + (1 - pushProgress) * 5 - 3;
+  const deepShade = lerpColor(shade, parseHex('#0F172A'), 0.25);
 
   c.lineCap = 'round';
   c.lineJoin = 'round';
-  c.strokeStyle = rgbCss(shade);
-  c.lineWidth = 12.5;
+  c.strokeStyle = rgbCss(deepShade);
+  c.lineWidth = 13.4;
   c.beginPath();
   c.moveTo(sx, sy);
   c.lineTo(elbowX, elbowY);
@@ -400,21 +528,35 @@ function drawYetiPushArmLocal(
   c.stroke();
 
   c.strokeStyle = rgbCss(color);
-  c.lineWidth = 9.8;
+  c.lineWidth = 10.4;
   c.beginPath();
   c.moveTo(sx, sy);
   c.lineTo(elbowX, elbowY);
   c.lineTo(handX, handY);
   c.stroke();
 
+  c.strokeStyle = rgbCss(light ?? lerpColor(color, parseHex('#FFFFFF'), 0.35));
+  c.lineWidth = 4.4;
+  c.beginPath();
+  c.moveTo(sx, sy - 2);
+  c.lineTo(elbowX, elbowY - 2);
+  c.lineTo(handX - 2, handY - 1.5);
+  c.stroke();
+
   c.fillStyle = rgbCss(shade);
   c.beginPath();
-  c.ellipse(handX + 2, handY, 7.5, 8.5, 0, 0, Math.PI * 2);
+  c.ellipse(handX + 2, handY, 7.8, 8.8, 0, 0, Math.PI * 2);
   c.fill();
   c.fillStyle = rgbCss(face);
   c.beginPath();
-  c.ellipse(handX + 3.5, handY, 5.2, 6.2, 0, 0, Math.PI * 2);
+  c.ellipse(handX + 3.6, handY, 5.4, 6.4, 0, 0, Math.PI * 2);
   c.fill();
+  c.fillStyle = rgbCss(deepShade);
+  for (let ci = -1; ci <= 1; ci++) {
+    c.beginPath();
+    c.arc(handX + 9.2, handY + ci * 2.8, 1.25, 0, Math.PI * 2);
+    c.fill();
+  }
   c.lineCap = 'butt';
 }
 
@@ -449,9 +591,17 @@ export function drawStyledYetiVector(
   const lightStr = rgbCss(spec.light);
   const faceStr = rgbCss(spec.face);
   const mouthStr = rgbCss(spec.mouth);
+  const deepShade = lerpColor(spec.shade, parseHex('#0F172A'), 0.28);
+  const deepShadeStr = rgbCss(deepShade);
   const dropY = Math.max(0, Math.min(1, crouch)) * 9.5;
 
-  // Articulated 2-segment legs (grounded feet, flexing knees)
+  // Soft volumetric ground contact shadow under the Yeti's heavy snow-feet
+  c.fillStyle = 'rgba(12, 20, 36, 0.26)';
+  c.beginPath();
+  c.ellipse(1, 0.5, 21 + crouch * 3.5, 4.4, 0, 0, Math.PI * 2);
+  c.fill();
+
+  // Articulated 2-segment legs (grounded furred legs, flexing knees, snow-dusted clawed paws)
   for (let k = 0; k <= 1; k++) {
     const hipX = k === 0 ? -7 : 7;
     const hipY = -22 + dropY;
@@ -460,14 +610,13 @@ export function drawStyledYetiVector(
     const lift = running ? Math.max(0, Math.cos(ph)) * 6.5 : 0;
     const footX = hipX + fx;
     const footY = -4 - lift;
-    // Knee bends forward during stride and crouches forward on impact
     const kneeX = (hipX + footX) * 0.5 + 4.5 + crouch * 5.5 + (running ? Math.max(0, Math.cos(ph)) * 3.5 : 0);
     const kneeY = (hipY + footY) * 0.5 - (running ? Math.max(0, Math.cos(ph)) * 1.5 : 0);
 
-    c.strokeStyle = shadeStr;
+    c.strokeStyle = deepShadeStr;
     c.lineCap = 'round';
     c.lineJoin = 'round';
-    c.lineWidth = 11.2;
+    c.lineWidth = 12.2;
     c.beginPath();
     c.moveTo(hipX, hipY);
     c.lineTo(kneeX, kneeY);
@@ -475,17 +624,38 @@ export function drawStyledYetiVector(
     c.stroke();
 
     c.strokeStyle = k === 1 ? furStr : shadeStr;
-    c.lineWidth = 8.4;
+    c.lineWidth = 9.0;
     c.beginPath();
     c.moveTo(hipX, hipY);
     c.lineTo(kneeX, kneeY);
     c.lineTo(footX, footY);
     c.stroke();
 
+    // Knee fur highlight
+    if (k === 1) {
+      c.strokeStyle = lightStr;
+      c.lineWidth = 3.5;
+      c.beginPath();
+      c.moveTo(hipX + 1.5, hipY);
+      c.lineTo(kneeX + 1.5, kneeY);
+      c.stroke();
+    }
+
+    // Heavy Yeti paw-foot with claws & clinging snow powder rim
     c.fillStyle = shadeStr;
     c.beginPath();
-    c.roundRect(footX - 6, -7 - lift, 15.5, 7, 3.2);
+    c.roundRect(footX - 6.5, -7.2 - lift, 16, 7.2, 3.4);
     c.fill();
+    c.fillStyle = 'rgba(244, 250, 255, 0.72)';
+    c.beginPath();
+    c.roundRect(footX - 5.5, -7.2 - lift, 12, 2.2, 1.1);
+    c.fill();
+    c.fillStyle = deepShadeStr;
+    for (let ti = 0; ti < 3; ti++) {
+      c.beginPath();
+      c.ellipse(footX + 8.5, -5.2 - lift + ti * 1.8, 1.6, 0.9, 0.15, 0, Math.PI * 2);
+      c.fill();
+    }
   }
 
   // Upper body shifts down smoothly on crouch
@@ -494,9 +664,9 @@ export function drawStyledYetiVector(
 
   // Back arm
   if (pushing) {
-    drawYetiPushArmLocal(c, -2, -48, Math.max(-0.2, pushExt * 0.7), spec.shade, spec.shade, spec.face);
+    drawYetiPushArmLocal(c, -2, -48, Math.max(-0.2, pushExt * 0.7), spec.shade, deepShade, spec.face, spec.fur);
   } else {
-    drawYetiArmLocal(c, -3, -48, backA, spec.shade, spec.shade);
+    drawYetiArmLocal(c, -3, -48, backA, spec.shade, deepShade, spec.fur, spec.face);
   }
 
   // Royal cape on King Yeti (style 7)
@@ -510,22 +680,33 @@ export function drawStyledYetiVector(
     c.fill();
   }
 
-  // Fluffy body contour
-  c.fillStyle = furStr;
-  for (let i = 0; i < 10; i++) {
-    const ang = i * 0.6283;
-    c.beginPath();
-    c.arc(Math.cos(ang) * 17, -36 + Math.sin(ang) * 22, 4.6, 0, Math.PI * 2);
-    c.fill();
-  }
+  // Volumetric shaggy torso with layered jagged fur silhouette
+  const bodyGrad = c.createRadialGradient(2, -44, 4, -1, -36, 25);
+  bodyGrad.addColorStop(0, lightStr);
+  bodyGrad.addColorStop(0.55, furStr);
+  bodyGrad.addColorStop(1, shadeStr);
+  drawShaggyFurSilhouette(c, 0, -36, 17.5, 22.0, 16, 3.6, bodyGrad, 0.8);
+
+  // Shaggy shoulder ruff & chest mass
+  const bellyGrad = c.createRadialGradient(4, -40, 2, 3, -35, 16);
+  bellyGrad.addColorStop(0, lightStr);
+  bellyGrad.addColorStop(1, rgbCss(lerpColor(spec.light, spec.fur, 0.55)));
+  c.fillStyle = bellyGrad;
   c.beginPath();
-  c.ellipse(0, -36, 17, 22, 0, 0, Math.PI * 2);
+  c.ellipse(3, -35, 10.5, 15.2, 0, 0, Math.PI * 2);
   c.fill();
 
-  c.fillStyle = lightStr;
-  c.beginPath();
-  c.ellipse(3, -35, 10, 15, 0, 0, Math.PI * 2);
-  c.fill();
+  // Tactile fur strand accents across torso
+  c.strokeStyle = rgbCss(spec.shade, 0.45);
+  c.lineWidth = 1.1;
+  c.lineCap = 'round';
+  for (const [fx, fy, dx, dy] of [[-7, -45, -2.2, 3.2], [-4, -33, -1.8, 3], [8, -42, 1.5, 3], [6, -27, 1.2, 3]]) {
+    c.beginPath();
+    c.moveTo(fx, fy);
+    c.lineTo(fx + dx, fy + dy);
+    c.stroke();
+  }
+  c.lineCap = 'butt';
 
   // Cosmic sparkles on style 5
   if (spec.hat === 'cosmic') {
@@ -547,18 +728,53 @@ export function drawStyledYetiVector(
     c.fillRect(5.5, -28.2, 2.5, 3.2);
   }
 
-  // Head & tufts
-  c.fillStyle = furStr;
+  // Side furred ear peeking beside jaw
+  c.fillStyle = shadeStr;
   c.beginPath();
-  c.arc(-1, -75, 5, 0, Math.PI * 2);
-  c.arc(7, -77, 5, 0, Math.PI * 2);
-  c.arc(13, -73, 4.5, 0, Math.PI * 2);
-  c.arc(6, -64, 12, 0, Math.PI * 2);
+  c.arc(-4.5, -64.5, 3.6, 0, Math.PI * 2);
   c.fill();
-
   c.fillStyle = faceStr;
   c.beginPath();
-  c.ellipse(9, -63, 8, 8, 0, 0, Math.PI * 2);
+  c.arc(-4.3, -64.5, 1.9, 0, Math.PI * 2);
+  c.fill();
+
+  // Volumetric shaggy head & crown fur crest
+  const headGrad = c.createRadialGradient(4, -69, 2, 6, -64, 15.5);
+  headGrad.addColorStop(0, lightStr);
+  headGrad.addColorStop(0.6, furStr);
+  headGrad.addColorStop(1, shadeStr);
+  drawShaggyFurSilhouette(c, 6, -64, 12.2, 12.2, 11, 2.5, headGrad, 1.9);
+
+  // Shaggy jawline beard tuft
+  c.fillStyle = furStr;
+  c.beginPath();
+  c.moveTo(-2, -59);
+  c.lineTo(1, -51.5);
+  c.lineTo(5, -55);
+  c.lineTo(9, -51);
+  c.lineTo(14, -55.5);
+  c.lineTo(16, -59);
+  c.closePath();
+  c.fill();
+
+  // Sculpted snout & facial plate
+  const faceGrad = c.createRadialGradient(10, -64, 1.5, 9, -63, 9.5);
+  faceGrad.addColorStop(0, rgbCss(lerpColor(spec.face, parseHex('#FFFFFF'), 0.22)));
+  faceGrad.addColorStop(1, faceStr);
+  c.fillStyle = faceGrad;
+  c.beginPath();
+  c.ellipse(9, -63, 8.2, 8.2, 0, 0, Math.PI * 2);
+  c.fill();
+
+  // Brow shadow ridge + nostrils
+  c.fillStyle = rgbCss(spec.shade, 0.36);
+  c.beginPath();
+  c.ellipse(10.5, -67, 6.2, 2.0, 0, 0, Math.PI * 2);
+  c.fill();
+  c.fillStyle = rgbCss(spec.mouth, 0.72);
+  c.beginPath();
+  c.ellipse(9.4, -61.2, 1.05, 0.7, -0.25, 0, Math.PI * 2);
+  c.ellipse(12.8, -61.2, 1.05, 0.7, 0.25, 0, Math.PI * 2);
   c.fill();
 
   // Style-specific headgear & scarves
@@ -625,7 +841,6 @@ export function drawStyledYetiVector(
     c.fill();
     c.fillStyle = '#B01E2B';
     c.fillRect(-5, -73, 22, 4);
-    // Ribbon tails trailing back
     c.beginPath();
     c.moveTo(-5, -72);
     c.lineTo(-14, -76);
@@ -672,18 +887,29 @@ export function drawStyledYetiVector(
     c.fillRect(1.5, -45, 4.2, 2.2);
   }
 
-  // Eyes
-  c.fillStyle = spec.eyeGlow || '#FFFFFF';
-  c.beginPath();
-  c.arc(8, -65, 2.7, 0, Math.PI * 2);
-  c.arc(14, -65, 2.7, 0, Math.PI * 2);
-  c.fill();
+  // Expressive Eyes (sclera + colored iris + sharp pupil + catchlight glint)
+  const irisCss = rgbCss(lerpColor(spec.shade, spec.face, 0.3));
+  for (const [ex, px] of [[8, 8.8], [14, 14.8]]) {
+    c.fillStyle = spec.eyeGlow || '#FFFFFF';
+    c.beginPath();
+    c.arc(ex, -65, 2.75, 0, Math.PI * 2);
+    c.fill();
 
-  c.fillStyle = '#1E242E';
-  c.beginPath();
-  c.arc(9, -65, 1.3, 0, Math.PI * 2);
-  c.arc(15, -65, 1.3, 0, Math.PI * 2);
-  c.fill();
+    c.fillStyle = irisCss;
+    c.beginPath();
+    c.arc(px, -65, 1.65, 0, Math.PI * 2);
+    c.fill();
+
+    c.fillStyle = '#141820';
+    c.beginPath();
+    c.arc(px + 0.2, -65, 1.0, 0, Math.PI * 2);
+    c.fill();
+
+    c.fillStyle = '#FFFFFF';
+    c.beginPath();
+    c.arc(ex - 0.7, -65.8, 0.65, 0, Math.PI * 2);
+    c.fill();
+  }
 
   // Eyebrows / pirate patch
   if (spec.hat === 'pirate') {
@@ -699,38 +925,40 @@ export function drawStyledYetiVector(
     c.fill();
   } else {
     c.strokeStyle = '#232832';
-    c.lineWidth = 1.6;
+    c.lineWidth = 1.8;
     c.lineCap = 'round';
     c.beginPath();
-    c.moveTo(4.5, -70);
+    c.moveTo(4.5, -70.2);
     c.lineTo(10.5, -67);
-    c.moveTo(17.5, -70);
+    c.moveTo(17.5, -70.2);
     c.lineTo(12, -67);
     c.stroke();
     c.lineCap = 'butt';
   }
 
-  // Mouth + fangs
+  // Mouth + pronounced fangs
   c.fillStyle = mouthStr;
   c.beginPath();
-  c.ellipse(11, roar ? -57.5 : -57, 4.5, roar ? 4.5 : 2, 0, 0, Math.PI * 2);
+  c.ellipse(11, roar ? -57.2 : -56.8, 4.7, roar ? 4.6 : 2.1, 0, 0, Math.PI * 2);
   c.fill();
 
   c.fillStyle = '#FFFFFF';
   c.beginPath();
-  c.moveTo(8, roar ? -60 : -58);
-  c.lineTo(9.5, -56.5);
-  c.lineTo(11, roar ? -60 : -58);
-  c.lineTo(12.5, -56.5);
-  c.lineTo(14, roar ? -60 : -58);
+  c.moveTo(7.4, roar ? -60.2 : -58.2);
+  c.lineTo(9.0, roar ? -55.4 : -56.2);
+  c.lineTo(10.5, roar ? -60.2 : -58.2);
+  c.lineTo(11.8, roar ? -56.2 : -56.6);
+  c.lineTo(13.2, roar ? -60.2 : -58.2);
+  c.lineTo(14.5, roar ? -55.4 : -56.2);
+  c.lineTo(15.2, roar ? -60.2 : -58.2);
   c.closePath();
   c.fill();
 
   // Front arm
   if (pushing) {
-    drawYetiPushArmLocal(c, 5, -48, Math.max(-0.25, pushExt), spec.fur, spec.shade, spec.face);
+    drawYetiPushArmLocal(c, 5, -48, Math.max(-0.25, pushExt), spec.fur, spec.shade, spec.face, spec.light);
   } else {
-    drawYetiArmLocal(c, 5, -48, frontA, spec.fur, spec.shade);
+    drawYetiArmLocal(c, 5, -48, frontA, spec.fur, spec.shade, spec.light, spec.face);
   }
   c.restore();
 }
